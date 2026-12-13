@@ -206,6 +206,33 @@
         .mini-meta   { font-size:0.72rem; color:#9ca3af; margin-top:1px; }
         .mini-badge  { font-size:0.68rem; font-weight:700; padding:3px 8px; border-radius:99px; white-space:nowrap; }
 
+        /* ── CALIFICACIÓN PENDIENTE ── */
+        .calif-card {
+            background:linear-gradient(135deg,#fffbeb,#fef3c7);
+            border:2px solid #fbbf24; border-radius:20px; padding:16px 18px; margin-bottom:18px;
+            display:flex; align-items:center; gap:14px; cursor:pointer; transition:box-shadow .15s;
+        }
+        .calif-card:hover { box-shadow:0 6px 20px rgba(245,158,11,0.25); }
+        .calif-ico {
+            width:46px; height:46px; border-radius:14px; background:#fef3c7;
+            display:flex; align-items:center; justify-content:center; font-size:1.4rem; flex-shrink:0;
+        }
+        .calif-txt { flex:1; min-width:0; }
+        .calif-titulo { font-size:.9rem; font-weight:800; color:#78350f; }
+        .calif-sub { font-size:.78rem; color:#92400e; margin-top:2px; }
+        .calif-btn {
+            padding:8px 14px; background:linear-gradient(135deg,#f59e0b,#d97706); color:#fff;
+            border:none; border-radius:10px; font-weight:700; font-size:.8rem; cursor:pointer;
+            font-family:'Lato',sans-serif; flex-shrink:0;
+        }
+        /* Tiempo de espera largo */
+        .espera-aviso {
+            background:#fef2f2; border:1.5px solid #fecaca; border-radius:14px;
+            padding:12px 14px; margin-top:10px; font-size:.82rem; color:#b91c1c;
+            display:flex; align-items:flex-start; gap:8px;
+        }
+        .espera-aviso i { flex-shrink:0; margin-top:2px; }
+
         /* ── VACÍO ── */
         .empty-state {
             text-align:center; padding:28px 20px; margin-bottom:24px;
@@ -350,6 +377,9 @@
     <!-- ESTADO DE SERVICIOS ACTIVOS -->
     <div id="activosSection"></div>
 
+    <!-- CALIFICACIONES PENDIENTES -->
+    <div id="califSection"></div>
+
     <!-- FAVORITOS -->
     <div id="favoritosSection" style="display:none">
         <div class="sec-title"><i class="bi bi-heart-fill" style="color:#ef4444"></i> Mis profesionales</div>
@@ -463,6 +493,7 @@ async function cargarPerfil() {
         document.getElementById('link-mapa').href                = '/cliente/mapa?id_cliente=' + idCliente;
         document.getElementById('link-historial').href           = '/cliente/mis_solicitudes?id_cliente=' + idCliente;
         cargarActivos();
+        cargarCalifPendientes();
         cargarFavoritos();
     }
 }
@@ -597,6 +628,7 @@ function renderActivoPrincipal(sec, s) {
         </div>
         ${fechaHtml}
         ${s.cotizacion_precio ? `
+        ${s.cotizacion_precio ? `
         <div style="margin-top:10px;background:linear-gradient(135deg,#fffbeb,#fef3c7);
                     border:2px solid #fbbf24;border-radius:14px;padding:14px;text-align:center"
              onclick="event.stopPropagation()">
@@ -639,6 +671,42 @@ function renderActivoPrincipal(sec, s) {
             </a>
         </div>
     </div>`;
+}
+
+// Cargar calificaciones pendientes (servicios completados en los últimos 7 días sin calificar)
+async function cargarCalifPendientes() {
+    try {
+        if (!idCliente) return;
+        const res = await fetch('/cliente/mis_solicitudes_api?id_cliente=' + idCliente);
+        if (!res.ok) return;
+        const data = await res.json();
+        const ahora = Date.now();
+        const SIETE_DIAS = 7 * 24 * 3600 * 1000;
+        const pendientes = (data.solicitudes || []).filter(s => {
+            if (s.estado !== 'completada' || parseInt(s.ya_califico) > 0) return false;
+            if (!s.id_trabajador) return false;
+            const f = new Date(String(s.fecha_finalizacion || s.fecha_solicitud).replace(' ', 'T'));
+            return !isNaN(f.getTime()) && (ahora - f.getTime()) < SIETE_DIAS;
+        });
+        const sec = document.getElementById('califSection');
+        if (!pendientes.length) { sec.innerHTML = ''; return; }
+        const s = pendientes[0];
+        const titulo = s.nombre_trabajador || s.nombre_categoria || 'Servicio';
+        sec.innerHTML = `<div class="sec-title"><i class="bi bi-star-fill" style="color:#f59e0b"></i> Calificación pendiente</div>
+            <div class="calif-card" onclick="abrirCalificarDesdePanel(${Number(s.id_solicitud)},${Number(s.id_trabajador)},'${(s.nombre_trabajador||'').replace(/'/g,"\'")}')">
+                <div class="calif-ico"><i class="bi bi-star-half" style="color:#f59e0b"></i></div>
+                <div class="calif-txt">
+                    <div class="calif-titulo">¿Cómo te fue con ${titulo.split(' ')[0]}?</div>
+                    <div class="calif-sub">${s.nombre_categoria || s.titulo || ''} · Califica para ayudar a otros</div>
+                </div>
+                <button class="calif-btn" aria-label="Calificar">⭐</button>
+            </div>`;
+    } catch (e) {}
+}
+
+function abrirCalificarDesdePanel(idSolicitud, idTrabajador, nombre) {
+    // Redirige al historial con el modal de calificación abierto (parametro ?calificar=id)
+    window.location.href = '/cliente/mis_solicitudes?calificar=' + idSolicitud + (idCliente ? '&id_cliente=' + idCliente : '');
 }
 
 // Cargar favoritos
@@ -702,7 +770,7 @@ async function aceptarCotizacion(idSolicitud, precio) {
 
 // Refrescar los servicios activos cada 15 s, solo mientras la pantalla se está viendo,
 // y de inmediato cuando el cliente vuelve a la app (cambia de pestaña o desbloquea el celular).
-setInterval(() => { if (idCliente && !document.hidden) cargarActivos(); }, 15000);
+setInterval(() => { if (idCliente && !document.hidden) { cargarActivos(); cargarCalifPendientes(); } }, 15000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && idCliente) cargarActivos(); });
 window.addEventListener('focus', () => { if (idCliente) cargarActivos(); });
 

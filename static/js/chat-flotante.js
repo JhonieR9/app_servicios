@@ -308,10 +308,24 @@
             if (sub) sub.textContent = 'Soporte';
             const tit = document.getElementById('cf-titulo');
             if (tit) tit.textContent = cfg.tituloChat || 'TalentHub';
+            var pqrsLink = '<a href="/pqrs" style="color:#667eea;font-weight:700;text-decoration:none">Peticiones y reclamos</a>';
+            var cfLink   = '<a href="/como-funciona" style="color:#667eea;font-weight:700;text-decoration:none">Cómo funciona</a>';
             document.getElementById('cf-mensajes').innerHTML =
-                '<div class="cf-empty">Aún no tienes una conversación activa.<br><br>' +
-                'Cuando tengas un servicio en curso, podrás chatear aquí con el ' +
-                (cfg.tipoUsuario === 'cliente' ? 'profesional' : 'cliente') + '.</div>';
+                '<div class="cf-empty" style="text-align:left;padding:16px 12px">' +
+                '<div style="font-weight:800;color:#0f172a;font-size:.95rem;margin-bottom:10px">¿En qué te ayudamos?</div>' +
+                '<div style="display:flex;flex-direction:column;gap:8px">' +
+                '<a href="/como-funciona" style="display:flex;align-items:center;gap:10px;background:#f5f3ff;border-radius:12px;padding:11px 13px;text-decoration:none;color:#374151">' +
+                '<span style="font-size:1.2rem">📖</span><span style="font-size:.88rem;font-weight:700">Cómo funciona TalentHub</span></a>' +
+                '<a href="/pqrs?tipo=reclamo" style="display:flex;align-items:center;gap:10px;background:#fef2f2;border-radius:12px;padding:11px 13px;text-decoration:none;color:#374151">' +
+                '<span style="font-size:1.2rem">📢</span><span style="font-size:.88rem;font-weight:700">Tengo un problema con un servicio</span></a>' +
+                '<a href="/pqrs?tipo=peticion" style="display:flex;align-items:center;gap:10px;background:#f0fdf4;border-radius:12px;padding:11px 13px;text-decoration:none;color:#374151">' +
+                '<span style="font-size:1.2rem">💬</span><span style="font-size:.88rem;font-weight:700">Tengo una pregunta o sugerencia</span></a>' +
+                '<a href="/pqrs?tipo=retracto" style="display:flex;align-items:center;gap:10px;background:#fffbeb;border-radius:12px;padding:11px 13px;text-decoration:none;color:#374151">' +
+                '<span style="font-size:1.2rem">💰</span><span style="font-size:.88rem;font-weight:700">Quiero un reembolso o retracto</span></a>' +
+                '</div>' +
+                '<div style="margin-top:12px;font-size:.78rem;color:#94a3b8;text-align:center">Cuando tengas un servicio en curso el chat con tu ' +
+                (cfg.tipoUsuario === 'cliente' ? 'profesional' : 'cliente') + ' aparece aquí.</div>' +
+                '</div>';
         }
 
         // Cargar avatar — foto si hay URL, iniciales si no
