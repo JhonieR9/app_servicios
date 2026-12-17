@@ -874,7 +874,7 @@
                 <div style="display:flex;gap:10px">
                     <button onclick="confirmarAceptarCotizacion(${idSolicitud})"
                         style="flex:1;padding:14px;background:linear-gradient(135deg,#059669,#10b981);color:white;border:none;border-radius:14px;font-weight:700;font-size:0.9rem;cursor:pointer;box-shadow:0 4px 12px rgba(16,185,129,0.25)">
-                        ✅ Aceptar y confirmar
+                        💳 Aceptar y pagar
                     </button>
                     <button onclick="document.getElementById('modalPago').remove()"
                         style="padding:14px 18px;background:#f1f5f9;border:1px solid #e2e8f0;color:#64748b;border-radius:14px;font-weight:600;cursor:pointer">
@@ -902,25 +902,79 @@
     async function confirmarAceptarCotizacion(idSolicitud) {
         const metodo = document.getElementById('pagoModalMetodo').value;
         const modal = document.getElementById('modalPago');
-        
-        const fd = new FormData();
-        fd.append('id_solicitud', idSolicitud);
-        fd.append('respuesta', 'aceptar');
-        fd.append('metodo_pago', metodo);
+        const btnAceptar = modal ? modal.querySelector('button') : null;
+        if (btnAceptar) { btnAceptar.disabled = true; btnAceptar.textContent = 'Preparando pago...'; }
+
         try {
+            // 1. Registrar la aceptación (guarda códigos, no cambia estado aún)
+            const fd = new FormData();
+            fd.append('id_solicitud', idSolicitud);
+            fd.append('respuesta', 'aceptar');
+            fd.append('metodo_pago', metodo);
             const res  = await fetch('/cliente/cotizacion/responder', { method:'POST', body:fd });
             const data = await res.json();
-            if (res.ok && data.ok) {
-                if (modal) modal.remove();
-                mostrarToast(data.mensaje);
-                cargarSolicitudes();
-            } else {
-                mostrarToast('❌ ' + (data.error || 'Error al responder'));
+            if (!res.ok || !data.ok) {
+                mostrarToast('❌ ' + (data.error || 'Error al aceptar'));
+                if (btnAceptar) { btnAceptar.disabled = false; btnAceptar.textContent = '✅ Aceptar y pagar'; }
+                return;
             }
+            if (!data.pago_requerido) {
+                // Ya estaba pagada
+                if (modal) modal.remove();
+                mostrarToast(data.mensaje || '✅ Cotización confirmada');
+                cargarSolicitudes();
+                return;
+            }
+            // 2. Pedir los datos del widget de Wompi
+            const fd2 = new FormData();
+            fd2.append('id_solicitud', idSolicitud);
+            const res2 = await fetch('/pago/crear', { method:'POST', body:fd2 });
+            const pago = await res2.json();
+            if (!res2.ok || !pago.ok) {
+                mostrarToast('❌ ' + (pago.error || 'No se pudo preparar el pago'));
+                if (btnAceptar) { btnAceptar.disabled = false; btnAceptar.textContent = '✅ Aceptar y pagar'; }
+                return;
+            }
+            if (modal) modal.remove();
+            // 3. Abrir el widget de Wompi
+            abrirWidgetWompi(pago, idSolicitud);
         } catch(e) {
             mostrarToast('❌ Error de conexión');
+            if (btnAceptar) { btnAceptar.disabled = false; btnAceptar.textContent = '✅ Aceptar y pagar'; }
         }
     }
+
+    function abrirWidgetWompi(pago, idSolicitud) {
+        const overlay = document.createElement('div');
+        overlay.id = 'wompiOverlay';
+        overlay.style.cssText = 'position:fixed;inset:0;z-index:10000;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;padding:20px';
+        overlay.innerHTML = `<div style="background:white;border-radius:20px;padding:28px 24px;width:100%;max-width:400px;box-shadow:0 20px 60px rgba(0,0,0,0.3)">
+            <h3 style="margin:0 0 6px;font-size:1.1rem;font-weight:800;color:#0f172a">💳 Pagar servicio</h3>
+            <p style="font-size:0.82rem;color:#64748b;margin-bottom:4px">${escTrab(pago.descripcion || '')}</p>
+            <div style="background:#f8fafc;border-radius:12px;padding:12px 14px;margin:12px 0;font-size:0.85rem">
+                <div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>Servicio</span><strong>$${Number(pago.desglose.precio_servicio).toLocaleString('es-CO')}</strong></div>
+                <div style="display:flex;justify-content:space-between;margin-bottom:4px"><span>Tarifa de servicio</span><strong>$${Number(pago.desglose.tarifa_servicio).toLocaleString('es-CO')}</strong></div>
+                <div style="display:flex;justify-content:space-between;border-top:1px solid #e2e8f0;padding-top:8px;margin-top:4px"><span><strong>Total a pagar</strong></span><strong style="color:#4f46e5">$${Number(pago.desglose.total).toLocaleString('es-CO')}</strong></div>
+            </div>
+            <div id="wompiBtn" style="margin-bottom:12px"></div>
+            <button onclick="document.getElementById('wompiOverlay').remove()" style="width:100%;padding:12px;background:none;border:1px solid #e2e8f0;border-radius:12px;color:#64748b;cursor:pointer;font-size:0.85rem">Cancelar (el profesional aún no fue notificado)</button>
+        </div>`;
+        document.body.appendChild(overlay);
+        const script = document.createElement('script');
+        script.src = 'https://checkout.wompi.co/widget.js';
+        script.dataset.render = 'button';
+        script.dataset.publicKey = pago.public_key;
+        script.dataset.currency = 'COP';
+        script.dataset.amountInCents = pago.monto_cents;
+        script.dataset.reference = pago.referencia;
+        script.dataset.signatureIntegrity = pago.firma_integridad;
+        script.dataset.redirectUrl = pago.redirect_url;
+        if (pago.correo) script.dataset.customerDataEmail = pago.correo;
+        if (pago.nombre) script.dataset.customerDataFullName = pago.nombre;
+        document.getElementById('wompiBtn').appendChild(script);
+    }
+
+    function escTrab(s) { return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 
     async function abrirChatNegociacion(e, idSolicitud) {
         e.preventDefault();

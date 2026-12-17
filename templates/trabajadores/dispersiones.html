@@ -269,6 +269,12 @@
                 <div class="pago-info">👷 <strong>${esc(p.nombre_trabajador || 'Trabajador')}</strong>${p.documento_trabajador ? ' · CC ' + esc(p.documento_trabajador) : ''}</div>
                 <div class="pago-info">👤 Cliente: ${esc(p.nombre_cliente || 'N/A')}</div>
                 <div class="pago-info">🔧 ${esc(p.titulo || 'Servicio')} · Pagado el ${esc(fechaPago)}</div>
+                ${!esPagado && p.fecha_disponible ? `
+                <div style="background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:7px 10px;margin-bottom:8px;font-size:0.78rem;color:#065f46;display:flex;align-items:center;gap:6px">
+                    <i class="bi bi-calendar-check"></i>
+                    <span>Disponible en tu cuenta Wompi estimado el <strong>${esc(p.fecha_disponible)}</strong>
+                    (${p.dias_habil_wompi === 1 ? 'siguiente día hábil' : '1-2 días hábiles'} según el medio de pago del cliente)</span>
+                </div>` : ''}
                 ${cuentaHtml}
                 ${!esPagado ? `
                 <button class="btn-dispersar" id="btn-${esc(p.id_pago)}" onclick="marcarDispersado(${Number(p.id_pago)})"

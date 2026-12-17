@@ -277,12 +277,14 @@ async def wompi_webhook(request: Request):
                 print(f"[PAGO] ⚠️ COBRO DUPLICADO solicitud #{pago['id_solicitud']} ref={ref} "
                       f"monto={monto} — reembolsar al cliente")
 
-            # precio_final: si por algún motivo seguía vacío (pago hecho durante la cotización),
-            # se toma de la cotización para que el trabajador no quede en $0.
+            # Si la solicitud estaba en cotizacion_enviada, el pago es la aceptación real:
+            # cambia el estado a 'aceptada', fija el precio y notifica al trabajador.
             cursor.execute("""
                 UPDATE solicitudes_servicio
                 SET pago_estado = 'pagado',
-                    precio_final = COALESCE(NULLIF(precio_final, 0), cotizacion_precio, precio_final)
+                    precio_final = COALESCE(NULLIF(precio_final, 0), cotizacion_precio, precio_final),
+                    estado = CASE WHEN estado = 'cotizacion_enviada' THEN 'aceptada' ELSE estado END,
+                    fecha_aceptacion = CASE WHEN estado = 'cotizacion_enviada' THEN NOW() ELSE fecha_aceptacion END
                 WHERE id_solicitud = %s
             """, (pago['id_solicitud'],))
 
@@ -309,6 +311,38 @@ async def wompi_webhook(request: Request):
 
             # Monto que recibe el trabajador = precio del servicio (no el total con tarifa)
             monto_trabajador = float(datos['precio_final']) if datos and datos.get('precio_final') else monto
+
+            # Si el pago es la aceptación de una cotización, notificar al trabajador
+            # (antes lo hacía cotizacion/responder; ahora lo hace el webhook)
+            try:
+                if datos and datos.get('id_trabajador'):
+                    import threading, main as _main
+                    precio = datos.get('precio_final') or 0
+                    precio_str = f"${int(float(precio)):,}".replace(",", ".")
+                    def _notif_cot():
+                        try:
+                            _main.enviar_push_usuario(
+                                "trabajador", datos['id_trabajador'],
+                                "✅ ¡Cotización aceptada y pagada!",
+                                f"El cliente pagó {precio_str}. Ya puedes iniciar el servicio.",
+                                "/trabajador/mis_solicitudes",
+                            )
+                        except Exception as _pe:
+                            print(f"[PAGO] push cotización pagada: {_pe}")
+                        try:
+                            from whatsapp import notificar_cotizacion_aceptada
+                            if datos.get('telefono_trabajador'):
+                                notificar_cotizacion_aceptada(
+                                    datos['telefono_trabajador'],
+                                    datos.get('nombre_trabajador', ''),
+                                    precio_str,
+                                    datos.get('titulo', 'Servicio')
+                                )
+                        except Exception as _we:
+                            print(f"[PAGO] wa cotización pagada: {_we}")
+                    threading.Thread(target=_notif_cot, daemon=True).start()
+            except Exception as _e:
+                print(f"[PAGO] notif cotización pagada: {_e}")
 
             # Aviso al ADMIN por WhatsApp con los datos para transferir desde la caja Nequi.
             # Solo cuando Wompi confirma APPROVED (este bloque). En hilo para no frenar la respuesta.
@@ -658,6 +692,28 @@ def api_dispersiones(request: Request, tab: str = "pendientes"):
                     d[k] = (v - timedelta(hours=5)).strftime('%d/%m/%Y %H:%M')
                 elif isinstance(v, Decimal):
                     d[k] = float(v)
+
+        # Calcular fecha estimada de disponibilidad en cuenta Wompi
+        # Nequi/Daviplata: mismo día o siguiente hábil. Otros: 1-2 días hábiles.
+        # En producción Wompi confirma por email, pero este estimado orienta al admin.
+        def _sig_habil(fecha_str, dias):
+            """Suma 'dias' días hábiles a una fecha en formato '%d/%m/%Y %H:%M'."""
+            try:
+                from datetime import datetime as _dt
+                d = _dt.strptime(fecha_str, '%d/%m/%Y %H:%M')
+                added = 0
+                while added < dias:
+                    d += timedelta(days=1)
+                    if d.weekday() < 5:    # lunes a viernes
+                        added += 1
+                return d.strftime('%d/%m/%Y')
+            except Exception:
+                return ''
+        for d in dispersiones:
+            metodo = str(d.get('medio_pago_principal') or d.get('medio_pago') or '').lower()
+            dias_estimados = 1 if any(x in metodo for x in ('nequi', 'daviplata', 'bre_b')) else 2
+            d['fecha_disponible'] = _sig_habil(d.get('fecha_actualizacion', ''), dias_estimados)
+            d['dias_habil_wompi'] = dias_estimados
 
         return JSONResponse({
             "dispersiones":      dispersiones,

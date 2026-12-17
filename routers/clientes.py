@@ -1774,17 +1774,32 @@ def responder_cotizacion(
             import random
             codigo_conf   = ''.join([str(random.randint(0, 9)) for _ in range(4)])
             codigo_inicio = ''.join([str(random.randint(0, 9)) for _ in range(4)])
+            # El estado NO pasa a 'aceptada' todavía.
+            # Solo guardamos los códigos y el método de pago.
+            # El estado cambiará a 'aceptada' cuando Wompi confirme el pago (webhook).
+            # Si el pago ya existe y está aprobado, dejamos pasar (recarga de página).
+            cursor.execute("""
+                SELECT COUNT(*) as n FROM pagos_solicitud
+                WHERE id_solicitud = %s AND estado_wompi = 'APPROVED'
+            """, (id_solicitud,))
+            ya_pagado = cursor.fetchone()
+            if ya_pagado and ya_pagado['n'] > 0:
+                return JSONResponse({"ok": True, "mensaje": "El pago ya fue confirmado.", "nuevo_estado": "aceptada"})
             cursor.execute("""
                 UPDATE solicitudes_servicio
-                SET estado = 'aceptada',
-                    precio_final = cotizacion_precio,
-                    fecha_aceptacion = NOW(),
-                    codigo_confirmacion = %s,
+                SET codigo_confirmacion = %s,
                     codigo_inicio = %s,
                     metodo_pago = %s
                 WHERE id_solicitud = %s
             """, (codigo_conf, codigo_inicio, metodo_pago or 'nequi', id_solicitud))
             conexion.commit()
+            return JSONResponse({
+                "ok": True,
+                "pago_requerido": True,
+                "id_solicitud": id_solicitud,
+                "precio": float(sol['cotizacion_precio']),
+                "mensaje": "Para confirmar el servicio debes completar el pago."
+            })
 
             # Notificar al trabajador por WhatsApp
             try:
