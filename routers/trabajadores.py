@@ -3962,7 +3962,7 @@ def finalizar_login_trabajador(trabajador: dict):
             "motivo_rechazo": trabajador.get('motivo_rechazo', ''),
             "redirect": f"/trabajador/mi_perfil_page?id={trabajador['id_persona']}&rechazado=1"
         })
-        resp.set_cookie(key="session_token", value=token, httponly=False, max_age=86400, samesite="lax")
+        resp.set_cookie(key="session_token", value=token, httponly=True, max_age=86400, samesite="lax")
         return resp
 
     token = auth.crear_sesion('trabajador', trabajador['id_persona'])
@@ -3974,7 +3974,7 @@ def finalizar_login_trabajador(trabajador: dict):
     resp.set_cookie(
         key="session_token",
         value=token,
-        httponly=False,
+        httponly=True,
         max_age=86400,
         samesite="lax"
     )

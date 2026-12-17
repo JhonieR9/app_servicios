@@ -188,7 +188,7 @@ async def registrar_cliente(
         resp.set_cookie(
             key="session_token_cliente",
             value=token,
-            httponly=False,
+            httponly=True,
             max_age=86400 * 7,
             samesite="lax"
         )
@@ -1271,7 +1271,7 @@ def finalizar_login_cliente(cliente: dict):
     resp.set_cookie(
         key="session_token_cliente",
         value=token,
-        httponly=False,
+        httponly=True,
         max_age=86400,
         samesite="lax"
     )
@@ -1329,7 +1329,7 @@ async def verificar_sms_cliente(
         resp.set_cookie(
             key="session_token_cliente",
             value=token,
-            httponly=False,
+            httponly=True,
             max_age=86400,
             samesite="lax"
         )
