@@ -106,6 +106,15 @@ app.add_middleware(
 # Montar archivos estáticos
 app.mount("/static", StaticFiles(directory="static"), name="static")
 
+# Service Worker en la raíz para que el scope sea "/" y las notificaciones push
+# funcionen en todos los navegadores Android (Chrome, Samsung Internet, etc.)
+@app.get("/sw.js", include_in_schema=False)
+def sw_raiz():
+    from fastapi.responses import FileResponse
+    return FileResponse("static/sw.js", media_type="application/javascript",
+                        headers={"Service-Worker-Allowed": "/",
+                                 "Cache-Control": "no-cache, no-store, must-revalidate"})
+
 # Templates
 templates = Jinja2Templates(directory="templates")
 
@@ -1076,13 +1085,14 @@ def enviar_push_trabajadores(id_categoria: int, nombre_categoria: str, titulo_no
             conn   = conectar_bd()
             cursor = conn.cursor(dictionary=True)
 
-            # servicios_persona.categoria es texto, no id
+            # servicios_persona.categoria es texto, no id.
+            # Se compara sin tildes ni mayúsculas para no perder trabajadores por diferencias de escritura.
             cursor.execute("""
                 SELECT DISTINCT ps.endpoint, ps.p256dh, ps.auth
                 FROM push_subscriptions ps
                 INNER JOIN servicios_persona sp ON ps.id_usuario = sp.id_persona
                 WHERE ps.tipo_usuario = 'trabajador'
-                  AND sp.categoria = %s
+                  AND LOWER(CONVERT(sp.categoria USING utf8mb4)) = LOWER(CONVERT(%s USING utf8mb4))
             """, (nombre_categoria,))
             suscripciones = cursor.fetchall()
             cursor.close(); conn.close()

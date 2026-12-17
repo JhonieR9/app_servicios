@@ -41,7 +41,7 @@
         if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
         try {
             // Asegurar que el service worker esté registrado
-            try { await navigator.serviceWorker.register('/static/sw.js'); } catch (e) {}
+            try { await navigator.serviceWorker.register('/sw.js'); } catch (e) {}
             const reg = await navigator.serviceWorker.ready;
 
             const resKey = await fetch('/push/vapid-public');

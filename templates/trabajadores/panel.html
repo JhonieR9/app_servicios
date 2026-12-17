@@ -802,7 +802,7 @@
     async function suscribirPush() {
         if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
         try {
-            const reg = await navigator.serviceWorker.ready;
+            // Registrar el SW en la raiz para que el scope sea '/' (Chrome/Samsung Android)\n            try { await navigator.serviceWorker.register('/sw.js', { scope: '/' }); } catch(e) {}\n            const reg = await navigator.serviceWorker.ready;
 
             // Obtener clave pública VAPID del servidor
             const resKey = await fetch('/push/vapid-public');
