@@ -465,10 +465,17 @@ async function cargarPerfil() {
     const nombre = params.get('nombre');
     const id     = params.get('id');
 
+    // Mostrar lo que ya tenemos en localStorage de inmediato, sin esperar el fetch
+    const nombreGuardado = localStorage.getItem('nombre_cliente');
     if (nombre) setNombre(decodeURIComponent(nombre));
-    else if (localStorage.getItem('nombre_cliente')) setNombre(localStorage.getItem('nombre_cliente'));
+    else if (nombreGuardado) setNombre(nombreGuardado);
+    else {
+        // Sin nombre aún: mostrar saludo genérico mientras llega el fetch
+        document.getElementById('greeting').textContent = 'Bienvenido';
+    }
 
     if (id) { idCliente = parseInt(id); localStorage.setItem('id_cliente', idCliente); }
+    if (!idCliente) idCliente = parseInt(localStorage.getItem('id_cliente')) || null;
 
     try {
         const res = await fetch('/cliente/mi-perfil', { credentials:'include' });
